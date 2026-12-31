@@ -182,6 +182,11 @@ globals:
   - id: is_timer_active
     type: bool
     restore_value: false
+  # Global variable storing the number of active timers
+  - id: active_timer_count
+    type: int
+    restore_value: false
+    initial_value: '0'
   # Global variable storing if a factory reset was requested. If it is set to true, the device will factory reset once the center button is released
   - id: factory_reset_requested
     type: bool
@@ -877,6 +882,14 @@ light:
                 it[i] = Color::BLACK;
               }
             }
+            // With 2 or 3+ timers, the whole ring beats dimly 2 or 3 times every 3 s
+            int beats = min(id(active_timer_count), 3);
+            uint32_t beat_phase = millis() % 3000;
+            if (beats > 1 && beat_phase < static_cast<uint32_t>(beats) * 400 && beat_phase % 400 < 200) {
+              for (uint8_t i = 0; i < 12; i++) {
+                it[i] = color * 64;
+              }
+            }
             if (id(master_mute_switch).state) {
               it[2] = Color::BLACK;
               it[3] = muted_color;
@@ -1498,18 +1511,19 @@ script:
           }
           id(first_active_timer) = output_timer;
 
-  # Script used to check if a timer is active (Stored in global is_timer_active)
+  # Script used to check if a timer is active (Stored in globals is_timer_active and active_timer_count)
   - id: check_if_timers_active
     then:
       - lambda: |
           const auto &timers = id(va).get_timers();
-          bool output = false;
+          int count = 0;
           for (const auto &timer : timers) {
             if (timer.is_active) {
-              output = true;
+              count++;
             }
           }
-          id(is_timer_active) = output;
+          id(is_timer_active) = count > 0;
+          id(active_timer_count) = count;
 
   # Lower cutoffs when Home Assistant verifies the wake word, except while a timer rings
   - id: apply_wake_word_sensitivity
