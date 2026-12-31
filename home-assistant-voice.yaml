@@ -1306,10 +1306,11 @@ script:
 
   # Script executed when the timer is ticking, to control the LEDs
   # The LEDs shows the remaining time as a fraction of the full ring.
+  # Follows the LED Ring brightness with no minimum, so a long timer can be dimmed for a dark room.
   - id: control_leds_timer_ticking
     then:
       - light.turn_on:
-          brightness: !lambda return max( id(led_ring).current_values.get_brightness() , 0.2f );
+          brightness: !lambda return id(led_ring).current_values.get_brightness();
           id: voice_assistant_leds
           effect: "Timer tick"
 
