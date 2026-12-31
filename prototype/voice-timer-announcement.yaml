@@ -1,0 +1,49 @@
+alias: Voice PE timer announcement prototype
+description: Announce each finished timer's name and original duration during its ringing session.
+triggers:
+  - trigger: timer_list.timer_finished
+    target:
+      entity_id: timer_list.YOUR_DEVICE_timers
+actions:
+  - wait_template: "{{ is_state('switch.YOUR_DEVICE_timer_ringing', 'on') }}"
+    timeout: "00:00:05"
+    continue_on_timeout: false
+  - delay: "00:00:02"
+  - condition: state
+    entity_id: switch.YOUR_DEVICE_timer_ringing
+    state: "on"
+  # Allow the device's switch update to arrive shortly after the timer event.
+  - condition: template
+    value_template: >-
+      {% set ended = as_timestamp(trigger.timer.ended_at | default(none), 0) %}
+      {% set ring_started = as_timestamp(states.switch.YOUR_DEVICE_timer_ringing.last_changed, 0) %}
+      {{ ended > 0 and ring_started > 0 and ring_started <= ended + 3 }}
+  - action: assist_satellite.announce
+    target:
+      entity_id: assist_satellite.YOUR_DEVICE_assist_satellite
+    data:
+      preannounce: false
+      message: >-
+        {% set name = trigger.timer.name | default('', true) | trim %}
+        {% set total = [trigger.timer.created_duration | default(0, true) | int(0), 0] | max %}
+        {% set ns = namespace(parts=[]) %}
+        {% set hours = total // 3600 %}
+        {% set minutes = (total % 3600) // 60 %}
+        {% set seconds = total % 60 %}
+        {% for value, unit in [(hours, 'hour'), (minutes, 'minute'), (seconds, 'second')] %}
+          {% if value %}
+            {% set ns.parts = ns.parts + [value ~ ' ' ~ unit ~ ('s' if value != 1 else '')] %}
+          {% endif %}
+        {% endfor %}
+        {% set duration = ns.parts | join(' ') %}
+        {% if name and duration %}
+          {{ name }}, {{ duration }}, is done.
+        {% elif name %}
+          {{ name }} timer is done.
+        {% elif duration %}
+          Your {{ duration }} timer is done.
+        {% else %}
+          Your timer is done.
+        {% endif %}
+mode: queued
+max: 10

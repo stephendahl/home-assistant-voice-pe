@@ -16,6 +16,8 @@ substitutions:
   voice_assist_error_phase_id: '11'
   # Change this to true in case you ahve a hidden SSID at home.
   hidden_ssid: "false"
+  # Prototype: let speech temporarily interrupt a ringing timer.
+  timer_tts_alternating: "false"
   # Substitutions for audio files
   jack_connected_sound_file: https://github.com/esphome/home-assistant-voice-pe/raw/dev/sounds/jack_connected.flac
   jack_disconnected_sound_file: https://github.com/esphome/home-assistant-voice-pe/raw/dev/sounds/jack_disconnected.flac
@@ -245,6 +247,7 @@ switch:
     restore_mode: ALWAYS_OFF
     on_turn_off:
       - script.stop: timer_ringing_timeout
+      - script.stop: pause_timer_for_tts
       # Disable stop wake word
       - micro_wake_word.disable_model: stop
       - script.execute: disable_repeat
@@ -1432,6 +1435,26 @@ script:
           priority: true
           sound_file: "timer_finished_sound"
 
+  - id: pause_timer_for_tts
+    mode: restart
+    then:
+      - script.execute: disable_repeat
+      - media_player.stop:
+          id: external_media_player
+          announcement: true
+      # The TTS-start callback runs before the voice assistant changes state.
+      - delay: 1s
+      - wait_until:
+          condition:
+            not:
+              voice_assistant.is_running:
+          timeout: 45s
+      - if:
+          condition:
+            switch.is_on: timer_ringing
+          then:
+            - script.execute: ring_timer
+
   # Stops the timer ringing after 15 minutes. Stopped when the ringing ends, so an earlier ring can't cut a later one short.
   - id: timer_ringing_timeout
     mode: restart
@@ -1972,6 +1995,11 @@ voice_assistant:
           # Start a script that would potentially enable the stop word if the response is longer than a second
           - script.execute: activate_stop_word_once
   on_tts_start:
+    - if:
+        condition:
+          lambda: return ${timer_tts_alternating} && id(timer_ringing).state;
+        then:
+          - script.execute: pause_timer_for_tts
     - if:
         condition:
           # The intent_progress trigger didn't start the TTS Reponse
