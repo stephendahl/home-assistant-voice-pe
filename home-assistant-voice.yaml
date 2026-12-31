@@ -867,15 +867,20 @@ light:
             Color color(light_color.get_red() * 255, light_color.get_green() * 255,
                   light_color.get_blue() * 255);
             Color muted_color(255, 0, 0);
-            auto timer_ratio = 12.0f * id(first_active_timer).seconds_left / max(id(first_active_timer).total_seconds , static_cast<uint32_t>(1));
-            uint8_t last_led_on = static_cast<uint8_t>(ceil(timer_ratio)) - 1;
+            float timer_fraction = static_cast<float>(id(first_active_timer).seconds_left) / max(id(first_active_timer).total_seconds , static_cast<uint32_t>(1));
+            // Step down at 75, 50, 20 and 10 %. Below 10 % the last LED blinks faster at 5, 2 and 1 %
+            uint8_t lit_leds = timer_fraction > 0.75f ? 12 : timer_fraction > 0.5f ? 9 : timer_fraction > 0.2f ? 6 : timer_fraction > 0.1f ? 2 : 1;
+            uint32_t blink_period = timer_fraction > 0.05f ? 0 : timer_fraction > 0.02f ? 1600 : timer_fraction > 0.01f ? 800 : 400;
             for (uint8_t i = 0; i < 12; i++) {
-              float brightness_dip = ( i == id(global_led_animation_index) % 12 && i != last_led_on ) ? 0.9f : 1.0f ;
-              if (i <= timer_ratio) {
-                it[i] = color * min(255.0f * brightness_dip * (timer_ratio - i) , 255.0f * brightness_dip) ;
+              float brightness_dip = ( i == id(global_led_animation_index) % 12 && i != lit_leds - 1 ) ? 0.9f : 1.0f ;
+              if (i < lit_leds) {
+                it[i] = color * static_cast<uint8_t>(255.0f * brightness_dip);
               } else {
                 it[i] = Color::BLACK;
               }
+            }
+            if (blink_period > 0 && millis() % blink_period >= blink_period / 2) {
+              it[0] = color * 32;
             }
             if (id(master_mute_switch).state) {
               it[2] = Color::BLACK;
